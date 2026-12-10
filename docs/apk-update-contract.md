@@ -27,3 +27,7 @@ The existing reusable pipelines call repository-local publication scripts; the c
 ## Permanent channel tags
 
 Each active distribution branch owns one rolling release: `main`, `lens-next-raw-first`, or `experiment-organic-spatial`. Previous numbered releases are retained as historical assets; do not create new numbered releases. The Updates client queries permanent tags directly and falls back to recognized historical CI tags only until the first permanent release is published. Version codes and signatures remain unchanged in meaning. No new branches without explicit owner approval.
+
+## Changelog obrigatório
+
+Cada alteração deve ter uma mensagem de commit descritiva, identificando funcionalidades, correções, melhorias e limitações reais. Agentes não devem inventar mudanças ou resultados de testes. Antes da publicação permanente, use tools/release_changelog.py para comparar o SHA do APK com o SHA da publicação anterior do mesmo canal. Na primeira publicação, identifique a lista como histórico recente, não como delta completo. Publique CHANGELOG.md na release, acrescente o mesmo texto às release notes e inclua sourceCommit, changelog e changelogSha256 em update.json (schema 1, campos aditivos). Publique o changelog antes do update.json. O Updates apresenta o texto embutido, sem download adicional. Se o histórico estiver indisponível, informe explicitamente a limitação. Não altere a visibilidade de repositórios privados. Nunca crie branches sem autorização expressa do proprietário.
