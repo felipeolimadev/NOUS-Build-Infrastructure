@@ -5,11 +5,11 @@ All official APK publishing workflows use one monotonically numbered publishing 
 - CI versionCode = GITHUB_RUN_NUMBER * 1000 + GITHUB_RUN_ATTEMPT (run 1..2099999, attempt 1..999).
 - versionName = product base version + "-ci.<run>.<attempt>". Local builds keep a local/base version; never publish local APKs.
 - Do not replace/recreate the publishing workflow with a lower run-number sequence without a migration plan and verification against the highest installed/published code. Benchmarks and device-test workflows are not distribution sources. Only owner-approved active experimental branches with distinct package IDs and publishing workflows are additional distribution channels.
-- Publish the exact signed APK and update.json as assets of a completed, non-draft CI prerelease tagged ci-<run>-<attempt>. The actual APK manifest is authoritative. Never infer versionCode for a legacy APK from its tag.
-- update.json schema 1: appName, packageName, versionName, versionCode (integer), minSdk (integer), apkName, sha256 (lowercase hex), signingSha256 (lowercase hex), channel ("ci" for historical main manifests; exact branch for experimental channels), schemaVersion (1).
+- Publish the exact signed APK and update.json as assets of the permanent non-draft channel prerelease (main or normalized branch name). The actual APK manifest is authoritative. Never infer versionCode for a legacy APK from its tag.
+- update.json schema 1: appName, packageName, versionName, versionCode (integer), minSdk (integer), apkName, sha256 (lowercase hex), signingSha256 (lowercase hex), channel (exact branch name; "ci" only for historical main manifests), schemaVersion (1).
 - Keep SHA256SUMS.txt, signing.txt and build-info.json for existing consumers; update.json is additive.
 - The updater allowlists repository/package/asset and pins the unified NOUS signing certificate. Refuse downgrades, wrong signatures, wrong packages and mismatched digests. Android user approval is still required.
-- Upload complete assets to a draft before exposing it. Never publish signing secrets. Keep private repositories private; public clients cannot read private releases without an authorized authentication flow.
+- Create the first channel release as a draft. On replacement, serialize publishers, reject lower versionCode and same-version different APKs, upload the APK and checksums first and update.json last, and update the exact refs/tags/<channel> pointer to the built SHA. The tag is mutable; never move a branch ref. GitHub does not provide an atomic multi-asset replacement, so clients must fail closed on inconsistent metadata and retry. Remove obsolete validation.json before replacement and bind later validation to the exact APK digest. Never publish signing secrets. Keep private repositories private; public clients cannot read private releases without an authorized authentication flow.
 
 ## Consumers
 
@@ -23,3 +23,7 @@ The existing reusable pipelines call repository-local publication scripts; the c
 - Other approved distribution branches: `<App>-<branch>.apk` with each slash replaced by a hyphen (Lens-lens-next-raw-first.apk, Design-System-experiment-organic-spatial.apk).
 - No run number, attempt, commit, build type or version suffix in the published filename; those remain in the release tag, manifest and provenance. Reject ambiguous future normalized branch names; obtain explicit owner authorization before creating any branch.
 - Every release checksum, update.json apkName and upload path must refer to the exact canonical asset. Keep historical releases unchanged. The updater can accept exact legacy aliases for the same active channel during migration, not create extra app entries.
+
+## Permanent channel tags
+
+Each active distribution branch owns one rolling release: `main`, `lens-next-raw-first`, or `experiment-organic-spatial`. Previous numbered releases are retained as historical assets; do not create new numbered releases. The Updates client queries permanent tags directly and falls back to recognized historical CI tags only until the first permanent release is published. Version codes and signatures remain unchanged in meaning. No new branches without explicit owner approval.
