@@ -1,0 +1,26 @@
+name: NOUS self-hosted runner smoke
+on:
+  push:
+    branches: [runner-smoke-20261210]
+    paths: ['.github/workflows/runner-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: [self-hosted, Linux, ARM64, nous-vm]
+    timeout-minutes: 5
+    steps:
+      - name: Validate runtime and isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(id -un)" = github-runner
+          test -r "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -r "$GRADLE_RO_DEP_CACHE/modules-2"
+          test -w "$GRADLE_USER_HOME"
+          test ! -r /home/ubuntu/calibre
+          java -version
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" version
+          df -h /
+          echo "NOUS runner smoke passed"
