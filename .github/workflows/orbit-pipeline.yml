@@ -25,7 +25,7 @@ jobs:
   sync:
     needs: preflight
     if: github.ref == 'refs/heads/main' && needs.preflight.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -37,7 +37,7 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
       - name: Retrieve private package credentials from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
@@ -68,8 +68,8 @@ jobs:
   build:
     needs: sync
     if: inputs.profile == 'fast' || inputs.profile == 'validated' || inputs.profile == 'full'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: read
@@ -86,16 +86,32 @@ jobs:
         with:
           ref: ${{ needs.sync.outputs.build_sha }}
           persist-credentials: false
+      - name: Use preinstalled ARM64 JDK and shared build lock
+        if: ${{ runner.environment == 'self-hosted' }}
+        shell: bash
+        env:
+          NOUS_JAVA_VERSION: "21"
+        run: |
+          set -euo pipefail
+          case "$NOUS_JAVA_VERSION" in 17|21) ;; *) echo "Unsupported local JDK"; exit 1;; esac
+          jdk="/usr/lib/jvm/java-$NOUS_JAVA_VERSION-openjdk-arm64"
+          test -x "$jdk/bin/java"
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
+          echo "NOUS_BUILD_LOCK=/var/lib/nous-runner/build.lock" >> "$GITHUB_ENV"
+          "$jdk/bin/java" -version
       - uses: actions/setup-java@v4
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: false
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - uses: android-actions/setup-android@v3
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           packages: platform-tools
       - name: Install Android API 37
@@ -107,14 +123,14 @@ jobs:
           fi
           test -f "$ANDROID_HOME/platforms/android-37/android.jar" || test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
       - name: Retrieve private package credentials from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
             9300ad15-148f-474f-8c30-b51c00d62616 > NOUS_PACKAGES_USER
             4807a9ae-8fec-4657-a718-b51c00d67c13 > NOUS_PACKAGES_TOKEN
       - name: Retrieve NOUS signing secrets from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
@@ -140,7 +156,7 @@ jobs:
           if [[ "$NOUS_PROFILE" != fast ]]; then tasks+=(:app:testDebugUnitTest :app:lintDebug); fi
           if [[ "$NOUS_PROFILE" == full ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
           start=$SECONDS
-          bash gradlew --profile --build-cache --no-configuration-cache --stacktrace --console=plain "${tasks[@]}" | tee "$RUNNER_TEMP/nous-gradle-build.log"
+          flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --profile --build-cache --no-configuration-cache --stacktrace --console=plain "${tasks[@]}" | tee "$RUNNER_TEMP/nous-gradle-build.log"
           grep -E "actionable tasks:|BUILD SUCCESSFUL" "$RUNNER_TEMP/nous-gradle-build.log" >> "$GITHUB_STEP_SUMMARY" || true
           rm -f "$RUNNER_TEMP/nous-gradle-build.log"
           echo "Gradle build: $((SECONDS-start)) seconds" >> "$GITHUB_STEP_SUMMARY"
@@ -225,8 +241,8 @@ jobs:
   validate:
     needs: sync
     if: inputs.profile == 'fast'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: read
@@ -237,16 +253,32 @@ jobs:
         with:
           ref: ${{ needs.sync.outputs.build_sha }}
           persist-credentials: false
+      - name: Use preinstalled ARM64 JDK and shared build lock
+        if: ${{ runner.environment == 'self-hosted' }}
+        shell: bash
+        env:
+          NOUS_JAVA_VERSION: "21"
+        run: |
+          set -euo pipefail
+          case "$NOUS_JAVA_VERSION" in 17|21) ;; *) echo "Unsupported local JDK"; exit 1;; esac
+          jdk="/usr/lib/jvm/java-$NOUS_JAVA_VERSION-openjdk-arm64"
+          test -x "$jdk/bin/java"
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
+          echo "NOUS_BUILD_LOCK=/var/lib/nous-runner/build.lock" >> "$GITHUB_ENV"
+          "$jdk/bin/java" -version
       - uses: actions/setup-java@v4
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: false
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
       - uses: android-actions/setup-android@v3
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           packages: platform-tools
       - name: Install Android API 37
@@ -258,14 +290,14 @@ jobs:
           fi
           test -f "$ANDROID_HOME/platforms/android-37/android.jar" || test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
       - name: Retrieve private package credentials from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
             9300ad15-148f-474f-8c30-b51c00d62616 > NOUS_PACKAGES_USER
             4807a9ae-8fec-4657-a718-b51c00d67c13 > NOUS_PACKAGES_TOKEN
       - name: Retrieve NOUS signing secrets from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
@@ -287,7 +319,7 @@ jobs:
         run: |
           set -euo pipefail
           export ORBIT_BUILD_SHA="$(git rev-parse HEAD)"
-          bash gradlew --profile --build-cache --no-configuration-cache :app:testDebugUnitTest :app:lintDebug --stacktrace
+          flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --profile --build-cache --no-configuration-cache :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Remove temporary signing material
         if: always()
         shell: bash
@@ -306,7 +338,7 @@ jobs:
           retention-days: 14
   publish:
     needs: [sync, build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -329,6 +361,7 @@ jobs:
           path: ${{ runner.temp }}
           digest-mismatch: error
       - uses: android-actions/setup-android@v3
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           packages: platform-tools build-tools;36.0.0
       - name: Publish immutable verified APK
@@ -347,8 +380,8 @@ jobs:
   benchmark:
     needs: sync
     if: inputs.profile == 'benchmark' || inputs.profile == 'probe'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
+    timeout-minutes: 90
     permissions:
       contents: read
       packages: read
@@ -360,16 +393,32 @@ jobs:
         with:
           ref: ${{ needs.sync.outputs.build_sha }}
           persist-credentials: false
+      - name: Use preinstalled ARM64 JDK and shared build lock
+        if: ${{ runner.environment == 'self-hosted' }}
+        shell: bash
+        env:
+          NOUS_JAVA_VERSION: "21"
+        run: |
+          set -euo pipefail
+          case "$NOUS_JAVA_VERSION" in 17|21) ;; *) echo "Unsupported local JDK"; exit 1;; esac
+          jdk="/usr/lib/jvm/java-$NOUS_JAVA_VERSION-openjdk-arm64"
+          test -x "$jdk/bin/java"
+          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
+          echo "NOUS_BUILD_LOCK=/var/lib/nous-runner/build.lock" >> "$GITHUB_ENV"
+          "$jdk/bin/java" -version
       - uses: actions/setup-java@v4
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: false
+          cache-disabled: ${{ runner.environment == 'self-hosted' }}
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
           cache-read-only: true
       - uses: android-actions/setup-android@v3
+        if: ${{ runner.environment != 'self-hosted' }}
         with:
           packages: platform-tools
       - name: Install Android API 37
@@ -381,14 +430,14 @@ jobs:
           fi
           test -f "$ANDROID_HOME/platforms/android-37/android.jar" || test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
       - name: Retrieve private package credentials from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
             9300ad15-148f-474f-8c30-b51c00d62616 > NOUS_PACKAGES_USER
             4807a9ae-8fec-4657-a718-b51c00d67c13 > NOUS_PACKAGES_TOKEN
       - name: Retrieve NOUS signing secrets from Bitwarden
-        uses: bitwarden/sm-action@f1de238fc00c738c56140796018be9084c2b5d21 # v2
+        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
         with:
           access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
           secrets: |
@@ -412,18 +461,18 @@ jobs:
           export ORBIT_BUILD_SHA="$(git rev-parse HEAD)"
           mkdir -p benchmark
           if [[ "$NOUS_PROFILE" == probe ]]; then
-            bash gradlew --configuration-cache --configuration-cache-problems=fail --build-cache :app:assembleDebug :app:testDebugUnitTest :app:lintDebug | tee benchmark/probe-first.log
-            bash gradlew --configuration-cache --configuration-cache-problems=fail --build-cache :app:assembleDebug :app:testDebugUnitTest :app:lintDebug | tee benchmark/probe-second.log
+            flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --configuration-cache --configuration-cache-problems=fail --build-cache :app:assembleDebug :app:testDebugUnitTest :app:lintDebug | tee benchmark/probe-first.log
+            flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --configuration-cache --configuration-cache-problems=fail --build-cache :app:assembleDebug :app:testDebugUnitTest :app:lintDebug | tee benchmark/probe-second.log
             grep -F 'Reusing configuration cache.' benchmark/probe-second.log
           else
             printf 'scenario,iteration,seconds\n' > benchmark/results.csv
             for scenario in no-task-cache task-cache; do
               flag=--no-build-cache
-              if [[ "$scenario" == task-cache ]]; then flag=--build-cache; bash gradlew "$flag" --no-configuration-cache :app:assembleDebug; fi
+              if [[ "$scenario" == task-cache ]]; then flag=--build-cache; flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew "$flag" --no-configuration-cache :app:assembleDebug; fi
               for i in 1 2 3 4 5; do
-                bash gradlew --no-configuration-cache :app:clean
+                flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew --no-configuration-cache :app:clean
                 start=$SECONDS
-                bash gradlew "$flag" --no-configuration-cache :app:assembleDebug
+                flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew "$flag" --no-configuration-cache :app:assembleDebug
                 printf '%s,%s,%s\n' "$scenario" "$i" "$((SECONDS-start))" >> benchmark/results.csv
               done
             done
@@ -445,7 +494,7 @@ jobs:
   validation-record:
     needs: [sync, build, publish, validate]
     if: inputs.profile == 'fast'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
     permissions:
       contents: write
     steps:
@@ -466,7 +515,7 @@ jobs:
   metrics:
     needs: [preflight, sync, build, validate, publish, benchmark, validation-record]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 5
     permissions:
       actions: read
