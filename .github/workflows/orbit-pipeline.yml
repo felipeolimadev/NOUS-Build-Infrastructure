@@ -18,6 +18,7 @@ on:
 permissions:
   contents: write
   packages: read
+  actions: read
 jobs:
   preflight:
     uses: ./.github/workflows/preflight.yml
@@ -139,7 +140,9 @@ jobs:
           if [[ "$NOUS_PROFILE" != fast ]]; then tasks+=(:app:testDebugUnitTest :app:lintDebug); fi
           if [[ "$NOUS_PROFILE" == full ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
           start=$SECONDS
-          bash gradlew --profile --build-cache --no-configuration-cache --stacktrace --console=plain "${tasks[@]}"
+          bash gradlew --profile --build-cache --no-configuration-cache --stacktrace --console=plain "${tasks[@]}" | tee "$RUNNER_TEMP/nous-gradle-build.log"
+          grep -E "actionable tasks:|BUILD SUCCESSFUL" "$RUNNER_TEMP/nous-gradle-build.log" >> "$GITHUB_STEP_SUMMARY" || true
+          rm -f "$RUNNER_TEMP/nous-gradle-build.log"
           echo "Gradle build: $((SECONDS-start)) seconds" >> "$GITHUB_STEP_SUMMARY"
       - name: Prepare single APK
         shell: bash
@@ -460,3 +463,39 @@ jobs:
           [[ "$(cut -d' ' -f1 "$RUNNER_TEMP/SHA256SUMS.txt")" == "$APK_SHA" ]]
           jq -n --arg sha "$SOURCE_SHA" --arg digest "$APK_SHA" --arg run "$GITHUB_RUN_ID" '{source_sha:$sha,apk_sha256:$digest,run_id:$run,unit_tests:"passed",lint:"passed",device_tests:"not run"}' > "$RUNNER_TEMP/validation.json"
           gh release upload "$tag" "$RUNNER_TEMP/validation.json" --repo "$GITHUB_REPOSITORY" --clobber
+  metrics:
+    needs: [preflight, sync, build, validate, publish, benchmark, validation-record]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Collect timing metrics
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p metrics
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 - <<'PY'
+          import datetime, json, os, pathlib
+          def seconds(a,b):
+              if not a or not b: return None
+              return round((datetime.datetime.fromisoformat(b.replace('Z','+00:00'))-datetime.datetime.fromisoformat(a.replace('Z','+00:00'))).total_seconds(),2)
+          jobs=[]
+          for j in json.load(open(os.environ['RUNNER_TEMP']+'/jobs.json'))['jobs']:
+              jobs.append(dict(name=j['name'],conclusion=j.get('conclusion'),duration_seconds=seconds(j.get('started_at'),j.get('completed_at')),steps=[dict(name=s['name'],conclusion=s.get('conclusion'),duration_seconds=seconds(s.get('started_at'),s.get('completed_at'))) for s in j.get('steps',[])]))
+          data=dict(run_id=os.environ['GITHUB_RUN_ID'],attempt=os.environ['GITHUB_RUN_ATTEMPT'],source_sha=os.environ['GITHUB_SHA'],jobs=jobs)
+          pathlib.Path('metrics/timings.json').write_text(json.dumps(data,indent=2)+'\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('## NOUS Build Profiler\n\n| Job | Seconds | Result |\n|---|---:|---|\n')
+              for j in jobs: f.write(f"| {j['name']} | {j['duration_seconds']} | {j['conclusion']} |\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nous-build-metrics-${{ github.run_attempt }}
+          path: metrics/timings.json
+          retention-days: 30
