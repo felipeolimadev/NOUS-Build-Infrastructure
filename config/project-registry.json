@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "runner": "github-hosted",
+  "projects": {
+    "Folio-by-NOUS": {
+      "java": 17,
+      "gradleTasks": [
+        ":app:assembleDebug",
+        ":app:testDebugUnitTest",
+        ":app:lintDebug"
+      ]
+    },
+    "Lens-by-NOUS": {
+      "java": 17,
+      "ndk": "28.2.13676358",
+      "cmake": "3.22.1"
+    },
+    "Orbit-by-NOUS": {
+      "java": 21
+    },
+    "nous-android": {
+      "java": 21,
+      "ndk": "27.2.12479018",
+      "cmake": "3.22.1",
+      "blocked": "native Linux and remote design migration"
+    },
+    "Design-System-NOUS": {
+      "java": 21,
+      "deviceApis": [
+        29,
+        31,
+        35
+      ]
+    },
+    "NOUS-Components": {
+      "java": 21
+    }
+  }
+}

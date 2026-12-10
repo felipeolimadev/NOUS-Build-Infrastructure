@@ -1,2 +1,3 @@
-# NOUS-Build-Infrastructure
-Shared CI/CD infrastructure, reusable workflows and build optimization for the NOUS ecosystem.
+# NOUS Build Infrastructure
+
+GitHub-hosted CI/CD only. Reusable workflows must be called at an immutable commit SHA. See docs/policy.md.

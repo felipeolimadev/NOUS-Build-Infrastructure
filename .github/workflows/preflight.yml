@@ -1,0 +1,44 @@
+name: NOUS preflight
+on:
+  workflow_call:
+    outputs:
+      relevant:
+        value: ${{ jobs.check.outputs.relevant }}
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.changes.outputs.relevant }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect relevant changes (fail open to full validation)
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          relevant=true
+          if [[ "$EVENT" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if git diff --name-only -z "$BEFORE" HEAD > "$RUNNER_TEMP/changed"; then
+              relevant="$(python3 -c 'import sys; p=[x for x in open(sys.argv[1],"rb").read().split(b"\x00") if x]; print("false" if p and all(x in (b"README.md", b"CHANGELOG.md", b"LICENSE", b"Design.md") or x.startswith(b"docs/") for x in p) else "true")' "$RUNNER_TEMP/changed")"
+            fi
+          fi
+          echo "relevant=$relevant" >> "$GITHUB_OUTPUT"
+      - name: Check CI shell and Python syntax
+        if: steps.changes.outputs.relevant == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d tools ]]; then
+            find tools -name '*.sh' -type f -print0 | xargs -0 -r -n1 bash -n
+            python3 -m compileall -q tools
+          fi
+          if [[ -f tools/test_sync_design_system_auth.py ]]; then python3 tools/test_sync_design_system_auth.py; fi

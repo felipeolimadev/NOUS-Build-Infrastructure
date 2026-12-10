@@ -1,0 +1,86 @@
+name: NOUS Gradle benchmark
+on:
+  workflow_call:
+    inputs:
+      tasks:
+        type: string
+        required: true
+      java:
+        type: string
+        default: '21'
+      repetitions:
+        type: number
+        default: 5
+    secrets:
+      GRADLE_ENCRYPTION_KEY:
+        required: false
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [uncached-tasks, cached-tasks, configuration-cache]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java }}
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Ensure compile SDK
+        run: |
+          if ! test -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"; then sdkmanager 'platforms;android-37' || sdkmanager 'platforms;android-37.0'; fi
+      - name: Controlled build benchmark
+        env:
+          TASKS: ${{ inputs.tasks }}
+          REPS: ${{ inputs.repetitions }}
+          SCENARIO: ${{ matrix.scenario }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REPS" =~ ^[1-5]$ ]]
+          read -r -a tasks <<< "$TASKS"
+          for t in "${tasks[@]}"; do [[ "$t" =~ ^:[a-zA-Z0-9:_-]+$ ]]; done
+          cmd=(bash gradlew)
+          if [[ ! -f gradlew ]]; then cmd=(gradle); fi
+          mkdir -p benchmark
+          printf 'scenario,iteration,seconds,exit_code\n' > benchmark/results.csv
+          flags=(--no-configuration-cache --no-build-cache)
+          if [[ "$SCENARIO" == cached-tasks ]]; then flags=(--no-configuration-cache --build-cache); fi
+          if [[ "$SCENARIO" == configuration-cache ]]; then flags=(--configuration-cache --configuration-cache-problems=fail --build-cache); fi
+          if [[ "$SCENARIO" != uncached-tasks ]]; then "${cmd[@]}" "${flags[@]}" "${tasks[@]}" --console=plain > benchmark/warmup.log 2>&1; fi
+          for ((i=1;i<=REPS;i++)); do
+            # Remove only generated outputs, preserve dependency cache and daemon.
+            find . -type d -name build -not -path './.git/*' -not -path './.gradle/*' -prune -exec rm -rf -- {} +
+            start=$SECONDS
+            status=0
+            "${cmd[@]}" "${flags[@]}" "${tasks[@]}" --console=plain > "benchmark/run-$i.log" 2>&1 || status=$?
+            printf '%s,%s,%s,%s\n' "$SCENARIO" "$i" "$((SECONDS-start))" "$status" >> benchmark/results.csv
+            if ((status)); then tail -40 "benchmark/run-$i.log"; exit "$status"; fi
+          done
+          python3 - <<'PY'
+          import csv, statistics, os
+          rows=list(csv.DictReader(open('benchmark/results.csv')))
+          samples=[int(r['seconds']) for r in rows]
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f"### {rows[0]['scenario']}\n\nMedian: {statistics.median(samples)} s; samples: {samples}.\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-${{ matrix.scenario }}
+          path: benchmark/results.csv
+          if-no-files-found: warn
+          retention-days: 14
