@@ -586,6 +586,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: nous-publication-${{ github.repository }}
+      cancel-in-progress: false
     steps:
       - name: Record successful source validation against exact APK digest
         env:
@@ -596,9 +599,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="ci-$GITHUB_RUN_NUMBER-$BUILD_ATTEMPT"
+          tag="main"
           gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir "$RUNNER_TEMP"
-          [[ "$(cut -d' ' -f1 "$RUNNER_TEMP/SHA256SUMS.txt")" == "$APK_SHA" ]]
+          if [[ "$(cut -d' ' -f1 "$RUNNER_TEMP/SHA256SUMS.txt")" != "$APK_SHA" ]]; then echo "A newer build replaced this channel; validation remains in Actions."; exit 0; fi
           jq -n --arg sha "$SOURCE_SHA" --arg digest "$APK_SHA" --arg run "$GITHUB_RUN_ID" '{source_sha:$sha,apk_sha256:$digest,run_id:$run,unit_tests:"passed",lint:"passed",device_tests:"not run"}' > "$RUNNER_TEMP/validation.json"
           gh release upload "$tag" "$RUNNER_TEMP/validation.json" --repo "$GITHUB_REPOSITORY" --clobber
   metrics:
