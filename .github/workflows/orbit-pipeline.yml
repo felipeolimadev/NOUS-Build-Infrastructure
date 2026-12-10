@@ -239,7 +239,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   validate:
-    needs: sync
+    # With one runner, publish must finish before validation can enter the queue.
+    needs: [sync, publish]
     if: inputs.profile == 'fast'
     runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 90
