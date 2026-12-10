@@ -4,7 +4,7 @@ on:
     inputs:
       profile:
         type: string
-        default: fast
+        default: validated
       sync:
         type: boolean
         default: false
@@ -210,7 +210,8 @@ jobs:
           name: gradle-profile-${{ github.run_attempt }}
           path: build/reports/profile/
           if-no-files-found: ignore
-          retention-days: 7  validate:
+          retention-days: 7
+  validate:
     needs: sync
     if: inputs.profile == 'fast'
     runs-on: ubuntu-latest

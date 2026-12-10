@@ -34,6 +34,7 @@ jobs:
           java-version: ${{ inputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
+          gradle-version: '9.6.0'
           cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: android-actions/setup-android@v3
@@ -63,7 +64,7 @@ jobs:
           if [[ "$SCENARIO" != uncached-tasks ]]; then "${cmd[@]}" "${flags[@]}" "${tasks[@]}" --console=plain > benchmark/warmup.log 2>&1; fi
           for ((i=1;i<=REPS;i++)); do
             # Remove only generated outputs, preserve dependency cache and daemon.
-            find . -type d -name build -not -path './.git/*' -not -path './.gradle/*' -prune -exec rm -rf -- {} +
+            "${cmd[@]}" --no-configuration-cache clean > /dev/null
             start=$SECONDS
             status=0
             "${cmd[@]}" "${flags[@]}" "${tasks[@]}" --console=plain > "benchmark/run-$i.log" 2>&1 || status=$?

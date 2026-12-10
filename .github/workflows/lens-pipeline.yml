@@ -4,7 +4,7 @@ on:
     inputs:
       profile:
         type: string
-        default: fast
+        default: validated
       sync:
         type: boolean
         default: false
@@ -93,7 +93,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Optional NDK and CMake cache
-        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true'
+        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache@v4
         with:
           path: |
@@ -238,7 +238,8 @@ jobs:
           name: gradle-profile-${{ github.run_attempt }}
           path: build/reports/profile/
           if-no-files-found: ignore
-          retention-days: 7  validate:
+          retention-days: 7
+  validate:
     needs: sync
     if: inputs.profile == 'fast'
     runs-on: ubuntu-latest
@@ -262,7 +263,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Optional NDK and CMake cache
-        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true'
+        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache@v4
         with:
           path: |
@@ -411,7 +412,7 @@ jobs:
         with:
           packages: platform-tools
       - name: Optional NDK and CMake cache
-        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true'
+        if: vars.NOUS_CACHE_ANDROID_NATIVE == 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache@v4
         with:
           path: |
