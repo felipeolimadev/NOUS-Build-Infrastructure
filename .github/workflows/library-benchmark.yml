@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   benchmark:
-    runs-on: ${{ github.repository_owner == 'felipeolimadev' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && vars.NOUS_RUNNER_MODE != 'hosted' && fromJSON('["self-hosted","Linux","ARM64","nous-vm"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -28,33 +28,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Use preinstalled ARM64 JDK and shared build lock
-        if: ${{ runner.environment == 'self-hosted' }}
-        shell: bash
-        env:
-          NOUS_JAVA_VERSION: "${{ inputs.java }}"
-        run: |
-          set -euo pipefail
-          case "$NOUS_JAVA_VERSION" in 17|21) ;; *) echo "Unsupported local JDK"; exit 1;; esac
-          jdk="/usr/lib/jvm/java-$NOUS_JAVA_VERSION-openjdk-arm64"
-          test -x "$jdk/bin/java"
-          echo "JAVA_HOME=$jdk" >> "$GITHUB_ENV"
-          echo "$jdk/bin" >> "$GITHUB_PATH"
-          echo "NOUS_BUILD_LOCK=/var/lib/nous-runner/build.lock" >> "$GITHUB_ENV"
-          "$jdk/bin/java" -version
       - uses: actions/setup-java@v4
-        if: ${{ runner.environment != 'self-hosted' }}
         with:
           distribution: temurin
           java-version: ${{ inputs.java }}
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: ${{ runner.environment == 'self-hosted' }}
+          cache-disabled: false
           gradle-version: '9.6.0'
           cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       - uses: android-actions/setup-android@v3
-        if: ${{ runner.environment != 'self-hosted' }}
         with:
           packages: platform-tools
       - name: Ensure compile SDK
@@ -71,8 +55,8 @@ jobs:
           [[ "$REPS" =~ ^[1-5]$ ]]
           read -r -a tasks <<< "$TASKS"
           for t in "${tasks[@]}"; do [[ "$t" =~ ^:[a-zA-Z0-9:_-]+$ ]]; done
-          cmd=(flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" bash gradlew)
-          if [[ ! -f gradlew ]]; then cmd=(flock -w 1800 "${NOUS_BUILD_LOCK:-$RUNNER_TEMP/nous-build.lock}" gradle); fi
+          cmd=(bash gradlew)
+          if [[ ! -f gradlew ]]; then cmd=(gradle); fi
           mkdir -p benchmark
           printf 'scenario,iteration,seconds,exit_code\n' > benchmark/results.csv
           flags=(--no-configuration-cache --no-build-cache)
