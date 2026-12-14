@@ -11,3 +11,10 @@
 ## FAST ordering
 
 For FAST, publish the exact signature-verified APK before the validation job becomes eligible. Unit tests and lint run afterwards against the same pinned source, and the validation record is attached only to the exact published digest after success. Validated/full retain their pre-publication gates.
+
+## Hosted runner optimization (2026-12-14)
+
+- GitHub-hosted runners remain the default for these app pipelines. Production build and validation on trusted main may save their respective Gradle task caches; benchmark/probe remain read-only.
+- Size the Gradle daemon heap to 2/3/4 GiB from available host RAM and cap workers at four to avoid competing with Kotlin/native compilers. Keep explicit dependency verification, signing and all release gates.
+- Keep configuration cache disabled in distribution until the strict same-source probe proves compatibility and reuse with encrypted cache. Do not confuse warm same-host benchmark task time with fresh hosted-runner end-to-end release time.
+- Experimental immutable Maven pins may reuse cached dependencies only after online provenance and package verification; no dynamic versions or offline fallback.

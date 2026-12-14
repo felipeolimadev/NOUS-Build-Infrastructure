@@ -163,7 +163,13 @@ jobs:
           if [[ "$NOUS_PROFILE" != fast ]]; then tasks+=(:app:testDebugUnitTest :app:lintDebug); fi
           if [[ "$NOUS_PROFILE" == full ]]; then tasks+=(:app:assembleDebugAndroidTest); fi
           start=$SECONDS
-          bash gradlew --profile --build-cache --no-configuration-cache --stacktrace --console=plain "${tasks[@]}" | tee "$RUNNER_TEMP/nous-gradle-build.log"
+          mem_kib=$(awk '/MemTotal:/ {print $2}' /proc/meminfo)
+          heap=2048
+          if (( mem_kib >= 12 * 1024 * 1024 )); then heap=4096; elif (( mem_kib >= 8 * 1024 * 1024 )); then heap=3072; fi
+          workers=$(nproc)
+          if (( workers > 4 )); then workers=4; fi
+          echo "Gradle heap: ${heap} MiB; workers: $workers" >> "$GITHUB_STEP_SUMMARY"
+          bash gradlew --profile --build-cache --no-configuration-cache --parallel --max-workers="$workers" "-Dorg.gradle.jvmargs=-Xmx${heap}m -Dfile.encoding=UTF-8" --stacktrace --console=plain "${tasks[@]}" | tee "$RUNNER_TEMP/nous-gradle-build.log"
           grep -E "actionable tasks:|BUILD SUCCESSFUL" "$RUNNER_TEMP/nous-gradle-build.log" >> "$GITHUB_STEP_SUMMARY" || true
           rm -f "$RUNNER_TEMP/nous-gradle-build.log"
           echo "Gradle build: $((SECONDS-start)) seconds" >> "$GITHUB_STEP_SUMMARY"
@@ -255,7 +261,7 @@ jobs:
         with:
           cache-disabled: false
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
-          cache-read-only: true
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Retrieve private package credentials from Bitwarden
         uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3
@@ -305,7 +311,13 @@ jobs:
         run: |
           set -euo pipefail
           export ORBIT_BUILD_SHA="$(git rev-parse HEAD)"
-          bash gradlew --profile --build-cache --no-configuration-cache :app:testDebugUnitTest :app:lintDebug --stacktrace
+          mem_kib=$(awk '/MemTotal:/ {print $2}' /proc/meminfo)
+          heap=2048
+          if (( mem_kib >= 12 * 1024 * 1024 )); then heap=4096; elif (( mem_kib >= 8 * 1024 * 1024 )); then heap=3072; fi
+          workers=$(nproc)
+          if (( workers > 4 )); then workers=4; fi
+          echo "Gradle heap: ${heap} MiB; workers: $workers" >> "$GITHUB_STEP_SUMMARY"
+          bash gradlew --profile --build-cache --no-configuration-cache --parallel --max-workers="$workers" "-Dorg.gradle.jvmargs=-Xmx${heap}m -Dfile.encoding=UTF-8" :app:testDebugUnitTest :app:lintDebug --stacktrace
       - name: Remove temporary signing material
         if: always()
         shell: bash
