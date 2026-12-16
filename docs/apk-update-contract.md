@@ -20,13 +20,13 @@ The existing reusable pipelines call repository-local publication scripts; the c
 ## Canonical APK asset names
 
 - main: `<App>.apk` (Hub.apk, Lens.apk, Orbit.apk, Folio.apk, Updates.apk, Design-System.apk).
-- Other approved distribution branches: `<App>-<branch>.apk` with each slash replaced by a hyphen (Lens-lens-next-raw-first.apk, Design-System-experiment-organic-spatial.apk).
+- Other approved distribution branches: `<App>-<branch>.apk` with each slash replaced by a hyphen (Lens-lens-next-raw-first.apk).
 - No run number, attempt, commit, build type or version suffix in the published filename; those remain in the release tag, manifest and provenance. Reject ambiguous future normalized branch names; obtain explicit owner authorization before creating any branch.
 - Every release checksum, update.json apkName and upload path must refer to the exact canonical asset. Keep historical releases unchanged. The updater can accept exact legacy aliases for the same active channel during migration, not create extra app entries.
 
 ## Permanent channel tags
 
-Each active distribution branch owns one rolling release: `main`, `lens-next-raw-first`, or `experiment-organic-spatial`. Previous numbered releases are retained as historical assets; do not create new numbered releases. The Updates client queries permanent tags directly and falls back to recognized historical CI tags only until the first permanent release is published. Version codes and signatures remain unchanged in meaning. No new branches without explicit owner approval.
+Each authorized active distribution channel owns one rolling release. The official Artefact catalog has tag `artefact-catalog-main`, logical channel `main`, package `com.nous.catalog.artefact` and asset `Design-System.apk`. Organic Spatial channels are historical, not active. Previous numbered releases are retained as historical assets; do not create new numbered releases. The Updates client queries permanent tags directly and falls back to recognized historical CI tags only until the first permanent release is published. Version codes and signatures remain unchanged in meaning. No new branches without explicit owner approval.
 
 ## Changelog obrigatório
 

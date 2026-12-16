@@ -5,3 +5,6 @@ Antes de qualquer alteração, inclusive a cada Continue, consulte o [protocolo 
 <!-- NOUS-COORDINATION:END -->
 
 # NOUS engineering instructions
+
+## TODO oficial
+Consulte o [Project NOUS — infraestrutura](https://github.com/users/felipeolimadev/projects/1/views/9) antes de cada rodada. Issues privadas de backlog e coordenação são distintas. Vincule tarefas a reservas e evidências; mantenha prioridades e progresso no painel, não em TODOs paralelos. Leia a política e contrato de distribuição atuais. Não migrar callers, pins ou disparar builds cruzados automaticamente.
